@@ -265,6 +265,15 @@ def convert_battery_status(registers):
     return result
 
 
+# used for PV1800 with a BMS link
+def convert_bms_temperature(registers):
+    """Convert the battery temperature the BMS reports at register 111 (signed, whole degrees C)."""
+    result = {}
+    if 111 in registers:
+        result["BatteryBmsTemperature"] = int16(111, registers)
+    return result
+
+
 # used for PV1900
 def convert_pv_data(registers):
     """Convert PV-specific registers."""

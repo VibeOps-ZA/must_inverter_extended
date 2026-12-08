@@ -51,7 +51,7 @@ your existing devices, entities, dashboards and automations keep working unchang
 | Area | Original v0.2.5 | Extended |
 | --- | --- | --- |
 | Undocumented enum values (e.g. Charging state = 5) | `IndexError` every poll, sensor freezes | Sensor shows *unknown*, logged once |
-| PV1800 + lithium battery with BMS (CAN/RS485) | No SoC / SoH | **Battery state of charge** and **state of health** (registers 113-114). Auto-skipped after 3 failed reads on inverters without a BMS link |
+| PV1800 + lithium battery with BMS (CAN/RS485) | No SoC / SoH | **Battery state of charge** and **state of health** (registers 113-114). Auto-skipped after 3 failed reads on inverters without a BMS link. **Battery temperature** from the BMS (register 111, disabled by default), skipped on its own the same way |
 | SOC switch thresholds (20147 / 20148) | Not exposed | **SOC back to grid** and **SOC back to battery** number entities |
 | Grid max charger current | 20-30 A | 20-40 A (tested on a 4 kW PV18-4024PREM) |
 | Battery charge / discharge power | Only signed "battery power" | Two extra sensors (>= 0 W) for the Energy dashboard (disabled by default) |
@@ -339,6 +339,8 @@ please open an issue with your results.
 | Register | Finding |
 | --- | --- |
 | 113-114 | Battery SoC / SoH from the BMS (same as PV1900). Not served without a BMS link. |
+| 111 | Battery temperature from the BMS, whole °C (signed). Seen on a **PV18-5248 PRO** (fw 2.16.94) with a Deye SE-F5 Pro-C over CAN: 21-22 °C, the same as the inverter display. Read on its own and given up after 3 failed reads, so SoC / SoH are never affected. Exposed as *Battery Temperature (BMS)*, disabled by default. |
+| 101-104, 109-110 | On the same PV18-5248 PRO they look like the rest of the BMS data: charge voltage limit 58.4 V and charge current limit 100 A (101-102, ×0.1 and ×1), discharge cut-off 46.0 V and discharge current limit 100.0 A (103-104, ×0.1), battery voltage 55.4 V and current -8.5 A (109-110, ×0.1, signed). Not exposed. |
 | 44180 | Reported for PH18 + Pylontech as SoC; returns 0 on PV18. |
 | 15104-15119 | PH1100 BMS block - all zeros on PV18. |
 | 15202 | MPPT on/off state. |
