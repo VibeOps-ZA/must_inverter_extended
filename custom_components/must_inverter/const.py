@@ -173,6 +173,14 @@ SENSORS_ARRAY = [
     Sensor(25277, "RatedPowerW",                     None,    "W",      Platform.SENSOR,               SensorDeviceClass.POWER,           False, ),
 ]
 
+# PV1800 with a BMS link: battery temperature reported by the BMS at register 111, read in
+# its own request so that an inverter or BMS without it never affects SoC/SoH (113-114).
+# Found on a PV18-5248 PRO (fw 2.16.94) with a Deye SE-F5 Pro-C over CAN: whole degrees C,
+# matching the inverter display. Disabled by default until confirmed with other batteries.
+PV1800_BMS_SENSORS = [
+    Sensor(111,   "BatteryBmsTemperature",           None,    "°C",     Platform.SENSOR,               SensorDeviceClass.TEMPERATURE,     False, ),
+]
+
 PV1900_SENSORS = [
     # Additional sensors for PV19 series
     Sensor(113,   "StateOfCharge",                   None,    "%",      Platform.SENSOR,               SensorDeviceClass.BATTERY,         True,  ),

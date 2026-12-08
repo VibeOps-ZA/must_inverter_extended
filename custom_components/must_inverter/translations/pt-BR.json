@@ -368,6 +368,7 @@
       "ratedpowerw": { "name": "Potência nominal (W)" },
       "stateofcharge": { "name": "Carga da bateria" },
       "batterystateofhealth": { "name": "Saúde da bateria" },
+      "batterybmstemperature": { "name": "Temperatura da bateria (BMS)" },
       "pv1chargercurrent": { "name": "PV1 Corrente" },
       "pv1chargerpower": { "name": "PV1 Potência" },
       "pv2chargercurrent": { "name": "PV2 Corrente" },

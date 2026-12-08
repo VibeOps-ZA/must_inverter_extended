@@ -41,6 +41,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_DEVICE_ID,
     get_sensors_for_model,
+    PV1800_BMS_SENSORS,
     MODEL_PV1900,
     MODEL_PH1100,
 )
@@ -57,6 +58,7 @@ from .mapper import (
     convert_partArr5,
     convert_partArr6,
     convert_battery_status,
+    convert_bms_temperature,
     convert_pv_data,
 )
 from .safeguards import block_reject_reason, serial_number_changed, write_refusal_reason
@@ -158,6 +160,8 @@ async def _async_setup_inverter(hass: HomeAssistant, entry: ConfigEntry, inverte
             for s in get_sensors_for_model(MODEL_PV1900)
             if s.name in BATTERY_STATUS_KEYS and s.name not in have
         ]
+        # battery temperature from the BMS (register 111), disabled by default
+        sensors += [s for s in PV1800_BMS_SENSORS if s.name not in have]
 
     _LOGGER.debug("Setting up Must Inverter with model: %s", model)
 
@@ -238,6 +242,7 @@ class MustInverter:
         )
         self._reading = False
         self._bms_failures = 0
+        self._bms_temperature_failures = 0
         # EXTENDED 1.0.1: mismatched-register handling (see _note_mismatch)
         self._started = _stdlib_time.monotonic()
         self._mismatches = deque()
@@ -401,6 +406,47 @@ class MustInverter:
             )
         else:
             _LOGGER.debug("battery SoC/SoH read failed (%s/%s): %s", self._bms_failures, BMS_MAX_FAILURES, response)
+
+    def _note_bms_block_failure(self, start, response) -> bool:
+        """Count a failed read of an optional PV1800 BMS block; False for any other block."""
+        if self.has_extra_registers:
+            return False
+        if start == 113:
+            self._note_bms_failure(response)
+            return True
+        if start == 111:
+            self._note_bms_temperature_failure(response)
+            return True
+        return False
+
+    def _note_bms_block_success(self, start):
+        """Reset the failure count of an optional BMS block after a good read."""
+        if start == 113:
+            self._bms_failures = 0
+        elif start == 111:
+            self._bms_temperature_failures = 0
+
+    def _note_bms_temperature_failure(self, response):
+        """Count failed BMS temperature (111) reads and stop asking after a few."""
+        if not self._accepted_blocks:
+            # nothing at all was read in this poll: the inverter is off or unplugged
+            _LOGGER.debug("battery temperature read failed while the inverter is not answering: %s", response)
+            return
+        self._bms_temperature_failures += 1
+        if self._bms_temperature_failures >= BMS_MAX_FAILURES:
+            _LOGGER.info(
+                "battery temperature register 111 failed %s times in a row (%s) - this inverter or BMS "
+                "probably does not report it; not reading it again until Home Assistant restarts",
+                self._bms_temperature_failures,
+                response,
+            )
+        else:
+            _LOGGER.debug(
+                "battery temperature read failed (%s/%s): %s",
+                self._bms_temperature_failures,
+                BMS_MAX_FAILURES,
+                response,
+            )
 
     def _flush_input(self):
         """Drop stale bytes from the serial receive buffer (EXTENDED 1.0.1).
@@ -647,6 +693,11 @@ class MustInverter:
                 # after BMS_MAX_FAILURES failed reads in a row it is skipped until the
                 # next restart/reload, so they don't log an error every poll.
                 registersAddresses.append((113, 114, convert_battery_status))
+                if self._bms_temperature_failures < BMS_MAX_FAILURES:
+                    # Battery temperature from the BMS (register 111), in its own request:
+                    # if this inverter or BMS does not serve it, only this read is given up
+                    # (after BMS_MAX_FAILURES failures in a row), never SoC/SoH.
+                    registersAddresses.append((111, 111, convert_bms_temperature))
 
         read = {}
         mismatch_noted = False
@@ -679,8 +730,8 @@ class MustInverter:
                         address=start, count=count, device_id=self._device_id
                     )
                 if response.isError():
-                    if start == 113 and not self.has_extra_registers:
-                        self._note_bms_failure(response)
+                    if self._note_bms_block_failure(start, response):
+                        pass
                     elif self._stopping:
                         _LOGGER.debug("read at address %s failed during shutdown: %s", start, response)
                     else:
@@ -709,15 +760,14 @@ class MustInverter:
                     if self._accept_block(start, response.registers, register[2], read):
                         _LOGGER.debug("Correctly read %s registers from start %s", count, start)
                         self._note_good_read()
-                        if start == 113:
-                            self._bms_failures = 0
+                        self._note_bms_block_success(start)
             except asyncio.exceptions.CancelledError:
                 _LOGGER.warning("cancelled modbus read")
                 raise
             except Exception:
                 self._needs_flush = True
-                if start == 113 and not self.has_extra_registers:
-                    self._note_bms_failure("exception")
+                if self._note_bms_block_failure(start, "exception"):
+                    pass
                 elif self._stopping:
                     _LOGGER.debug("read at address %s failed during shutdown", start, exc_info=True)
                 else:

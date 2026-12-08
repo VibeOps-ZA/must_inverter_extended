@@ -46,7 +46,8 @@ def _settings_switches() -> list:
 
 def test_golden_file_is_complete():
     # 156 entities of the real installation (release 1.0.3) + "Connected" (added in 1.1.0)
-    assert len(_golden()) == 157
+    # + "BatteryBmsTemperature" (battery temperature from the BMS, register 111)
+    assert len(_golden()) == 158
 
 
 def test_pv1800_unique_id_keys_match_the_real_installation(const):
@@ -56,6 +57,7 @@ def test_pv1800_unique_id_keys_match_the_real_installation(const):
     produced |= {"BatteryChargePower", "BatteryDischargePower"}
     produced |= set(_settings_switches())
     produced |= {"Connected"}  # added in 1.1.0
+    produced |= {sensor.name for sensor in const.PV1800_BMS_SENSORS}  # battery temperature from the BMS
 
     golden = _golden()
     assert golden - produced == set(), "entities of existing installations would lose their id"

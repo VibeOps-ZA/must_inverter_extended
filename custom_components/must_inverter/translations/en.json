@@ -382,6 +382,7 @@
       "ratedpowerw": { "name": "Rated Power Watts" },
       "stateofcharge": { "name": "Battery State Of Charge" },
       "batterystateofhealth": { "name": "Battery State Of Health" },
+      "batterybmstemperature": { "name": "Battery Temperature (BMS)" },
       "pv1chargercurrent": { "name": "PV1 Charger Current" },
       "pv1chargerpower": { "name": "PV1 Charger Power" },
       "pv2chargercurrent": { "name": "PV2 Charger Current" },

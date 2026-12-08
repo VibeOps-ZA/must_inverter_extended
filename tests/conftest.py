@@ -327,6 +327,7 @@ def make_entities(make_inverter, must, const):
                 for sensor in const.get_sensors_for_model(const.MODEL_PV1900)
                 if sensor.name in must.BATTERY_STATUS_KEYS and sensor.name not in have
             ]
+            sensors += [sensor for sensor in const.PV1800_BMS_SENSORS if sensor.name not in have]
 
         hass = types.SimpleNamespace(data={const.DOMAIN: {"test-entry": {"inverter": inverter, "sensors": sensors}}})
         entry = types.SimpleNamespace(entry_id="test-entry")

@@ -7,7 +7,9 @@ import asyncio
 import pytest
 from conftest import FakeResponse
 
-PV1800_BLOCKS = [(10101, 24), (15201, 21), (20000, 17), (20101, 114), (25201, 79), (113, 2)]
+# 111 (battery temperature from the BMS) is not in the recorded frame: the fake inverter answers
+# it with an error, as an inverter or BMS without it would
+PV1800_BLOCKS = [(10101, 24), (15201, 21), (20000, 17), (20101, 114), (25201, 79), (113, 2), (111, 1)]
 SERIAL = 0x12345678
 
 
@@ -177,6 +179,46 @@ def test_battery_block_reading_zero_is_taken_as_is(make_inverter):
     assert inverter.data["StateOfCharge"] == 0
 
 
+def test_battery_temperature_from_the_bms_is_read_signed(make_inverter):
+    # 22 seen on a PV18-5248 PRO with a Deye SE-F5 Pro-C while its display showed 22 °C;
+    # a below-zero value is a two's-complement word
+    inverter, client = make_inverter()
+    client.answers[111] = [22]
+    poll(inverter)
+    assert inverter.data["BatteryBmsTemperature"] == 22
+
+    client.answers[111] = [0xFFFB]
+    poll(inverter)
+    assert inverter.data["BatteryBmsTemperature"] == -5
+
+
+def test_missing_battery_temperature_is_given_up_without_touching_soc(make_inverter):
+    # an inverter or BMS that does not serve 111: asked 3 times, then no more - SoC/SoH go on
+    inverter, client = make_inverter()
+    for _ in range(6):
+        assert poll(inverter) is True
+
+    assert len([start for start, _count in client.reads if start == 111]) == 3
+    assert len([start for start, _count in client.reads if start == 113]) == 6
+    assert inverter.data["StateOfCharge"] == 70
+    assert "BatteryBmsTemperature" not in inverter.data
+
+
+def test_battery_temperature_failures_reset_after_a_good_read(make_inverter):
+    inverter, client = make_inverter()
+    poll(inverter)
+    poll(inverter)  # two failures
+    client.answers[111] = [21]
+    poll(inverter)  # good read resets the count
+    del client.answers[111]
+    poll(inverter)
+    poll(inverter)
+    assert inverter.data["BatteryBmsTemperature"] == 21  # last good value kept
+    client.answers[111] = [23]
+    poll(inverter)  # only 2 failures in a row since the good read: still asked
+    assert inverter.data["BatteryBmsTemperature"] == 23
+
+
 # --- replies that arrive late ----------------------------------------------------------------
 
 
@@ -198,7 +240,7 @@ def test_one_shifted_poll_counts_as_one_mismatch_and_raises_no_repair(make_inver
     assert poll(inverter) is True
 
     assert len(inverter._mismatches) == 1  # was 5, enough to raise the repair on its own
-    assert len(waits) == 5  # one pause per shifted reply, to let the late reply pass
+    assert len(waits) == len(PV1800_BLOCKS) - 1  # one pause per shifted reply, to let the late reply pass
     assert ("create", "mismatched_registers") not in issues
     assert inverter.data["AccumulatedLoadPower"] == good["AccumulatedLoadPower"]
     assert inverter.data["InverterSerialNumber"] == SERIAL

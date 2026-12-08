@@ -18,6 +18,7 @@ BattCurrent
 BattPower
 BattVolGrade
 BatteryAh
+BatteryBmsTemperature
 BatteryChargePower
 BatteryDischargePower
 BatteryEqualizationEnable
